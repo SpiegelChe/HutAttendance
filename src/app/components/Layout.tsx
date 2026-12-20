@@ -1,4 +1,4 @@
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { useInactivityLogout } from "../hooks/useInactivityLogout";
@@ -36,7 +36,27 @@ export function Layout({
   const location = useLocation();
   const { user, logout, isAuthenticated } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window === "undefined"
+      ? true
+      : window.matchMedia("(min-width: 1536px)").matches,
+  );
+
+  // Default to the compact menu when the viewport becomes constrained, while
+  // still allowing the user to expand or collapse it manually at any size.
+  useEffect(() => {
+    const wideViewport = window.matchMedia("(min-width: 1536px)");
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      setSidebarOpen(event.matches);
+    };
+
+    wideViewport.addEventListener("change", handleViewportChange);
+    return () =>
+      wideViewport.removeEventListener(
+        "change",
+        handleViewportChange,
+      );
+  }, []);
 
   const handleLogout = () => {
     logout();
@@ -238,14 +258,23 @@ export function Layout({
           <>
             {/* Desktop Sidebar */}
             <aside
-              className={`hidden lg:block bg-white shadow-lg transition-all duration-300 ${sidebarOpen ? "w-72" : "w-20"}`}
+              className={`hidden shrink-0 bg-white shadow-lg transition-all duration-300 lg:block ${
+                sidebarOpen ? "w-72" : "w-20"
+              }`}
             >
               <div className="sticky top-0 h-screen overflow-y-auto">
                 {/* Toggle Button */}
-                <div className="p-4 border-b border-gray-200">
+                <div className="border-b border-gray-200 p-4">
                   <button
                     onClick={() => setSidebarOpen(!sidebarOpen)}
                     className="w-full flex items-center justify-center p-3 rounded-lg hover:bg-gray-100 transition-colors"
+                    aria-label={
+                      sidebarOpen
+                        ? "Collapse navigation menu"
+                        : "Expand navigation menu"
+                    }
+                    aria-expanded={sidebarOpen}
+                    aria-controls="desktop-navigation"
                   >
                     {sidebarOpen ? (
                       <X size={24} className="text-gray-700" />
@@ -259,7 +288,10 @@ export function Layout({
                 </div>
 
                 {/* Navigation Menu */}
-                <nav className="p-4">
+                <nav
+                  id="desktop-navigation"
+                  className={sidebarOpen ? "p-4" : "p-2 pt-4"}
+                >
                   <div className="space-y-2">
                     {menuItems.map((item) => {
                       const Icon = item.icon;
@@ -272,16 +304,24 @@ export function Layout({
                         <button
                           key={item.path}
                           onClick={handleClick}
-                          className={`w-full flex items-center gap-4 px-4 py-4 rounded-xl transition-all font-semibold text-left ${
+                          className={`w-full flex items-center gap-4 py-4 rounded-xl transition-all font-semibold text-left ${
                             active
                               ? "bg-blue-600 text-white shadow-lg"
                               : "bg-gray-50 text-gray-700 hover:bg-gray-100"
+                          } ${
+                            sidebarOpen
+                              ? "justify-start px-4"
+                              : "justify-center px-3"
                           }`}
+                          aria-label={item.label}
+                          title={item.label}
                         >
                           <Icon
                             size={24}
                             className={
-                              sidebarOpen ? "" : "mx-auto"
+                              sidebarOpen
+                                ? "shrink-0"
+                                : "mx-auto shrink-0"
                             }
                           />
                           {sidebarOpen && (
@@ -372,7 +412,7 @@ export function Layout({
 
         {/* Main Content */}
         <main
-          className={`flex-1 ${!isDashboard && showSidebar ? "lg:ml-0" : ""} max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full`}
+          className={`min-w-0 flex-1 ${!isDashboard && showSidebar ? "lg:ml-0" : ""} max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 w-full`}
         >
           {title && (
             <div className="mb-8 print:hidden">

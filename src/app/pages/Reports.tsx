@@ -1,4 +1,10 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
 import { useNavigate } from "react-router";
 import { Layout } from "../components/Layout";
 import { ChevronDown } from "lucide-react";
@@ -14,11 +20,7 @@ import logo from "figma:asset/c717e59cf8f32fe25477e30d5de63135f3057cc8.png";
 import * as XLSX from "xlsx";
 
 type TimePeriod =
-  | "weekly"
-  | "monthly"
-  | "quarterly"
-  | "annually"
-  | "custom";
+  "weekly" | "monthly" | "quarterly" | "annually" | "custom";
 
 const PROGRAM_CATEGORIES = [
   "Healthy Living",
@@ -79,6 +81,49 @@ const GENDERS = [
 const ATSI_STATUS = ["Yes", "No"] as const;
 const CALD_BACKGROUND = ["Yes", "No"] as const;
 
+interface AutoFitNumberProps {
+  children: ReactNode;
+}
+
+// Shrinks large report figures only when their card no longer has enough room.
+function AutoFitNumber({ children }: AutoFitNumberProps) {
+  const numberRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const element = numberRef.current;
+    if (!element) return;
+
+    const fitNumber = () => {
+      let fontSize = 36;
+      element.style.fontSize = `${fontSize}px`;
+
+      while (
+        fontSize > 16 &&
+        (element.scrollWidth > element.clientWidth + 1 ||
+          element.scrollHeight > element.clientHeight + 1)
+      ) {
+        fontSize -= 1;
+        element.style.fontSize = `${fontSize}px`;
+      }
+    };
+
+    const observer = new ResizeObserver(fitNumber);
+    observer.observe(element);
+    fitNumber();
+
+    return () => observer.disconnect();
+  }, [children]);
+
+  return (
+    <div
+      ref={numberRef}
+      className="h-11 min-w-0 overflow-hidden whitespace-nowrap font-bold leading-tight"
+    >
+      {children}
+    </div>
+  );
+}
+
 const COUNCILS = [
   "Adelaide Hills",
   "Mount Barker",
@@ -86,10 +131,14 @@ const COUNCILS = [
 ] as const;
 
 // Maps a raw council_region string to one of the three report buckets.
-const getCouncilBucket = (councilRegion: string | null | undefined): string => {
+const getCouncilBucket = (
+  councilRegion: string | null | undefined,
+): string => {
   if (!councilRegion) return "Other Councils";
-  if (councilRegion.includes("Adelaide Hills")) return "Adelaide Hills";
-  if (councilRegion.includes("Mount Barker")) return "Mount Barker";
+  if (councilRegion.includes("Adelaide Hills"))
+    return "Adelaide Hills";
+  if (councilRegion.includes("Mount Barker"))
+    return "Mount Barker";
   return "Other Councils";
 };
 
@@ -109,6 +158,17 @@ interface FilterValues {
 interface ParticipantStatus {
   id: string;
   isActive: boolean;
+}
+
+interface ParticipantReportRow {
+  id: string;
+  name: string;
+  email: string;
+  culture: string;
+  language: string;
+  atsiInformation: string;
+  communicationPreferences: string;
+  status: "Active" | "Inactive";
 }
 
 interface ReportData {
@@ -132,8 +192,7 @@ interface ReportData {
     attendanceRate: number;
     sessionsHeld: number;
   }[];
-  activeParticipants: { name: string; status: string }[];
-  inactiveParticipants: { name: string; status: string }[];
+  participantRows: ParticipantReportRow[];
 }
 
 // Reports page — admin-only analytics dashboard for The Hut Community Centre.
@@ -538,7 +597,10 @@ export default function Reports() {
     // Council distribution - use participantsForCharts (filtered by program)
     const councilDistMap = new Map<string, number>();
     participantsForCharts.forEach((p) => {
-      const council = p.council_region || "Unknown";
+      const council = (p.council_region || "Unknown")
+        .replace(/\b(?:district\s+)?councils?\b/gi, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
       councilDistMap.set(
         council,
         (councilDistMap.get(council) || 0) + 1,
@@ -584,9 +646,15 @@ export default function Reports() {
       } else {
         sources.forEach((src: string) => {
           // Trim "Other: ..." to just "Other"
+          const shortenedLabels: Record<string, string> = {
+            "Email from The Hut": "Email",
+            "Social Media (Facebook)": "Social Media",
+            "Local Newspaper": "Newspaper",
+            "Local Noticeboard": "Noticeboard",
+          };
           const label = src.startsWith("Other:")
             ? "Other"
-            : src;
+            : shortenedLabels[src] || src;
           referralDistMap.set(
             label,
             (referralDistMap.get(label) || 0) + 1,
@@ -606,7 +674,7 @@ export default function Reports() {
         p.additional_requirements.trim() !== "";
       const label = hasReqs
         ? "Has Additional Requirements"
-        : "No Additional Requirements";
+        : "None";
       disabilityDistMap.set(
         label,
         (disabilityDistMap.get(label) || 0) + 1,
@@ -661,35 +729,63 @@ export default function Reports() {
       sessionsHeld: data.sessionDates.size,
     }));
 
-    // Active / inactive participants list
+    // Participant details table, including active / inactive status.
     const statusById = new Map(
       participantStatuses.map((s) => [s.id, s.isActive]),
     );
-    const activeParticipants: {
-      name: string;
-      status: string;
-    }[] = [];
-    const inactiveParticipants: {
-      name: string;
-      status: string;
-    }[] = [];
+    const participantRows: ParticipantReportRow[] =
+      filteredParticipants
+        .map((p) => {
+          const communicationPreferences = [
+            p.receive_newsletter ? "Newsletters" : null,
+            p.receive_course_notifications
+              ? "Course/program notifications"
+              : null,
+          ].filter(Boolean) as string[];
 
-    filteredParticipants.forEach((p) => {
-      const isActive = statusById.get(p.id) ?? false;
-      const name = `${p.first_name} ${p.last_name}`;
-      if (isActive) {
-        activeParticipants.push({ name, status: "Active" });
-      } else {
-        inactiveParticipants.push({ name, status: "Inactive" });
-      }
-    });
+          let culture = "Not provided";
+          if (p.cultural_identity === "No") {
+            culture = "No cultural group";
+          } else if (p.cultural_identity_details) {
+            culture = p.cultural_identity_details;
+          } else if (p.cultural_identity === "Yes") {
+            culture = "Cultural group identified";
+          }
 
-    activeParticipants.sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
-    inactiveParticipants.sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
+          let language = "Not provided";
+          if (p.speak_other_language === "No") {
+            language = "English";
+          } else if (p.other_language_details) {
+            language = p.other_language_details;
+          } else if (p.speak_other_language === "Yes") {
+            language = "Language other than English";
+          }
+
+          return {
+            id: p.id,
+            name:
+              `${p.first_name || ""} ${p.last_name || ""}`.trim() ||
+              "Unnamed participant",
+            email: p.email || "Not provided",
+            culture,
+            language,
+            atsiInformation:
+              p.identify_aboriginal_tsi || "Not provided",
+            communicationPreferences:
+              communicationPreferences.length > 0
+                ? communicationPreferences.join(", ")
+                : "None selected",
+            status: (statusById.get(p.id)
+              ? "Active"
+              : "Inactive") as "Active" | "Inactive",
+          };
+        })
+        .sort((a, b) => {
+          if (a.status !== b.status) {
+            return a.status === "Active" ? -1 : 1;
+          }
+          return a.name.localeCompare(b.name);
+        });
 
     return {
       uniqueParticipants,
@@ -705,8 +801,7 @@ export default function Reports() {
       referralDistribution,
       disabilityDistribution,
       programData,
-      activeParticipants,
-      inactiveParticipants,
+      participantRows,
     };
   }, [
     participants,
@@ -756,15 +851,24 @@ export default function Reports() {
       const ws1 = XLSX.utils.aoa_to_sheet(programSheetData);
       XLSX.utils.book_append_sheet(wb, ws1, "Program Details");
 
-      // Sheet 2: Participants (Active & Inactive)
+      // Sheet 2: Participants
       const participantSheetData = [
-        ["Name", "Status"],
-        ...reportData.activeParticipants.map((p) => [
+        [
+          "Name",
+          "Email",
+          "Culture",
+          "Language",
+          "ATSI Information",
+          "Communication Preferences",
+          "Status",
+        ],
+        ...reportData.participantRows.map((p) => [
           p.name,
-          p.status,
-        ]),
-        ...reportData.inactiveParticipants.map((p) => [
-          p.name,
+          p.email,
+          p.culture,
+          p.language,
+          p.atsiInformation,
+          p.communicationPreferences,
           p.status,
         ]),
       ];
@@ -877,7 +981,7 @@ export default function Reports() {
 
   return (
     <Layout title="View Reports">
-      <div className="mx-auto max-w-[1800px]">
+      <div className="mx-auto min-w-0 max-w-[1800px]">
         {/* Report Filters Section */}
         <div className="mb-8 rounded-[28px] border border-[#d9d9d9] bg-white px-10 py-8 print:hidden">
           <h2 className="mb-7 text-[22px] font-bold leading-none tracking-tight text-[#152238]">
@@ -1212,7 +1316,9 @@ export default function Reports() {
                   className="h-[66px] w-full rounded-[20px] border border-[#d9d9d9] bg-white px-5 text-[0.98rem] text-[#152238] outline-none transition-all focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10"
                 >
                   <option value="all">All townships</option>
-                  {TOWNSHIP_NAMES.filter(t => t !== 'Other').map((town) => (
+                  {TOWNSHIP_NAMES.filter(
+                    (t) => t !== "Other",
+                  ).map((town) => (
                     <option
                       key={town}
                       value={town}
@@ -1294,7 +1400,7 @@ export default function Reports() {
         {showPreview && (
           <div
             ref={reportRef}
-            className="mb-8 rounded-2xl bg-white p-8 shadow-lg print:p-4 print:shadow-none"
+            className="mb-8 min-w-0 rounded-2xl bg-white p-8 shadow-lg print:p-4 print:shadow-none"
           >
             {/* Report Header */}
             <div className="mb-6 border-b-2 border-gray-200 pb-4 print:mb-4 print:pb-3">
@@ -1337,53 +1443,53 @@ export default function Reports() {
 
             {/* Key Metrics — 6 cards */}
             <div className="mb-6 grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-6 print:mb-4">
-              <div className="rounded-xl bg-gradient-to-br from-teal-500 to-teal-600 p-5 text-white shadow-lg print:bg-teal-600 print:shadow-none">
+              <div className="min-w-0 rounded-xl bg-gradient-to-br from-teal-500 to-teal-600 p-5 text-white shadow-lg print:bg-teal-600 print:shadow-none">
                 <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
                   Unique Participants
                 </div>
-                <div className="text-4xl font-bold">
+                <AutoFitNumber>
                   {reportData.uniqueParticipants}
-                </div>
+                </AutoFitNumber>
               </div>
-              <div className="rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 p-5 text-white shadow-lg print:bg-blue-600 print:shadow-none">
+              <div className="min-w-0 rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 p-5 text-white shadow-lg print:bg-blue-600 print:shadow-none">
                 <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
                   Total Attendances
                 </div>
-                <div className="text-4xl font-bold">
+                <AutoFitNumber>
                   {reportData.totalAttendances}
-                </div>
+                </AutoFitNumber>
               </div>
-              <div className="rounded-xl bg-gradient-to-br from-purple-500 to-purple-600 p-5 text-white shadow-lg print:bg-purple-600 print:shadow-none">
+              <div className="min-w-0 rounded-xl bg-gradient-to-br from-purple-500 to-purple-600 p-5 text-white shadow-lg print:bg-purple-600 print:shadow-none">
                 <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
                   Total Records
                 </div>
-                <div className="text-4xl font-bold">
+                <AutoFitNumber>
                   {reportData.totalRecords}
-                </div>
+                </AutoFitNumber>
               </div>
-              <div className="rounded-xl bg-gradient-to-br from-green-500 to-green-600 p-5 text-white shadow-lg print:bg-green-600 print:shadow-none">
+              <div className="min-w-0 rounded-xl bg-gradient-to-br from-green-500 to-green-600 p-5 text-white shadow-lg print:bg-green-600 print:shadow-none">
                 <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
                   Attendance Rate
                 </div>
-                <div className="text-4xl font-bold">
+                <AutoFitNumber>
                   {reportData.attendanceRate.toFixed(1)}%
-                </div>
+                </AutoFitNumber>
               </div>
-              <div className="rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 p-5 text-white shadow-lg print:bg-orange-600 print:shadow-none">
+              <div className="min-w-0 rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 p-5 text-white shadow-lg print:bg-orange-600 print:shadow-none">
                 <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
                   Identifying as ATSI
                 </div>
-                <div className="text-4xl font-bold">
+                <AutoFitNumber>
                   {reportData.atsiCount}
-                </div>
+                </AutoFitNumber>
               </div>
-              <div className="rounded-xl bg-gradient-to-br from-pink-500 to-pink-600 p-5 text-white shadow-lg print:bg-pink-600 print:shadow-none">
+              <div className="min-w-0 rounded-xl bg-gradient-to-br from-pink-500 to-pink-600 p-5 text-white shadow-lg print:bg-pink-600 print:shadow-none">
                 <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
                   Identifying as CALD
                 </div>
-                <div className="text-4xl font-bold">
+                <AutoFitNumber>
                   {reportData.caldCount}
-                </div>
+                </AutoFitNumber>
               </div>
             </div>
 
@@ -1455,7 +1561,7 @@ export default function Reports() {
             <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-2 print:mb-4 print:gap-4">
               <div className="rounded-xl border border-gray-200 p-4 print:border-gray-300 print:p-3">
                 <h3 className="mb-3 pl-2 text-left text-xl font-bold text-gray-900 print:mb-2 print:text-lg">
-                  How Participants Found The Hut
+                  Marketing Information
                 </h3>
                 {reportData.referralDistribution.length > 0 ? (
                   renderCenteredPieChart(
@@ -1469,7 +1575,7 @@ export default function Reports() {
               </div>
               <div className="rounded-xl border border-gray-200 p-4 print:border-gray-300 print:p-3">
                 <h3 className="mb-3 pl-2 text-left text-xl font-bold text-gray-900 print:mb-2 print:text-lg">
-                  Disability / Additional Requirements
+                  Additional Requirements
                 </h3>
                 {reportData.disabilityDistribution.length >
                 0 ? (
@@ -1558,70 +1664,104 @@ export default function Reports() {
               </div>
             </div>
 
-            {/* Participants List: Active & Inactive */}
-            <div className="rounded-xl border border-gray-200 p-6 print:border-gray-300 print:p-4">
-              <h3 className="mb-4 text-xl font-bold text-gray-900">
-                Participants
-              </h3>
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                {/* Active */}
+            {/* Participants Table */}
+            <div className="min-w-0 rounded-xl border border-gray-200 p-6 print:border-gray-300 print:p-4">
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <div className="mb-3 flex items-center gap-2">
-                    <span className="inline-block h-3 w-3 rounded-full bg-green-500"></span>
-                    <h4 className="font-semibold text-gray-800">
-                      Active (
-                      {reportData.activeParticipants.length})
-                    </h4>
-                  </div>
-                  {reportData.activeParticipants.length > 0 ? (
-                    <ul className="divide-y divide-gray-100 rounded-lg border border-gray-100">
-                      {reportData.activeParticipants.map(
-                        (p, idx) => (
-                          <li
-                            key={idx}
-                            className="px-4 py-2 text-sm text-gray-800"
-                          >
-                            {p.name}
-                          </li>
-                        ),
-                      )}
-                    </ul>
-                  ) : (
-                    <p className="text-sm text-gray-500">
-                      No active participants
-                    </p>
-                  )}
+                  <h3 className="text-xl font-bold text-gray-900">
+                    Participants
+                  </h3>
+                  <p className="mt-1 text-sm text-gray-600">
+                    {reportData.participantRows.length} participant
+                    {reportData.participantRows.length === 1 ? "" : "s"} in
+                    this report
+                  </p>
                 </div>
-
-                {/* Inactive */}
-                <div>
-                  <div className="mb-3 flex items-center gap-2">
-                    <span className="inline-block h-3 w-3 rounded-full bg-gray-400"></span>
-                    <h4 className="font-semibold text-gray-800">
-                      Inactive (
-                      {reportData.inactiveParticipants.length})
-                    </h4>
-                  </div>
-                  {reportData.inactiveParticipants.length >
-                  0 ? (
-                    <ul className="divide-y divide-gray-100 rounded-lg border border-gray-100">
-                      {reportData.inactiveParticipants.map(
-                        (p, idx) => (
-                          <li
-                            key={idx}
-                            className="px-4 py-2 text-sm text-gray-500"
-                          >
-                            {p.name}
-                          </li>
-                        ),
-                      )}
-                    </ul>
-                  ) : (
-                    <p className="text-sm text-gray-500">
-                      No inactive participants
-                    </p>
-                  )}
+                <div className="flex items-center gap-4 text-sm font-medium text-gray-700">
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-3 w-3 rounded-full bg-green-500" />
+                    Active
+                  </span>
+                  <span className="inline-flex items-center gap-2">
+                    <span className="h-3 w-3 rounded-full bg-gray-400" />
+                    Inactive
+                  </span>
                 </div>
+              </div>
+              <div className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-gray-200">
+                <table className="w-full min-w-[1180px] border-collapse text-left text-sm print:min-w-0 print:text-[9px]">
+                  <thead className="bg-gray-50">
+                    <tr className="border-b border-gray-200">
+                      {[
+                        "Name",
+                        "Email",
+                        "Culture",
+                        "Language",
+                        "ATSI Information",
+                        "Communication Preferences",
+                      ].map((heading) => (
+                        <th
+                          key={heading}
+                          scope="col"
+                          className="whitespace-nowrap px-4 py-3 font-semibold text-gray-900 print:px-2 print:py-2"
+                        >
+                          {heading}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 bg-white">
+                    {reportData.participantRows.length > 0 ? (
+                      reportData.participantRows.map((participant) => (
+                        <tr
+                          key={participant.id}
+                          className="align-top transition-colors hover:bg-gray-50"
+                        >
+                          <td className="whitespace-nowrap px-4 py-3 font-semibold text-gray-900 print:px-2 print:py-2">
+                            <span className="inline-flex items-center gap-2.5">
+                              <span
+                                className={`h-3 w-3 shrink-0 rounded-full ${
+                                  participant.status === "Active"
+                                    ? "bg-green-500"
+                                    : "bg-gray-400"
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <span>{participant.name}</span>
+                              <span className="sr-only">
+                                ({participant.status})
+                              </span>
+                            </span>
+                          </td>
+                          <td className="max-w-[220px] break-words px-4 py-3 text-gray-700 print:px-2 print:py-2">
+                            {participant.email}
+                          </td>
+                          <td className="max-w-[180px] break-words px-4 py-3 text-gray-700 print:px-2 print:py-2">
+                            {participant.culture}
+                          </td>
+                          <td className="max-w-[180px] break-words px-4 py-3 text-gray-700 print:px-2 print:py-2">
+                            {participant.language}
+                          </td>
+                          <td className="max-w-[190px] break-words px-4 py-3 text-gray-700 print:px-2 print:py-2">
+                            {participant.atsiInformation}
+                          </td>
+                          <td className="max-w-[240px] break-words px-4 py-3 text-gray-700 print:px-2 print:py-2">
+                            {participant.communicationPreferences}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-4 py-10 text-center text-gray-500"
+                        >
+                          No participants match the selected filters
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>

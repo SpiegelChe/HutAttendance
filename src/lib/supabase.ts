@@ -43,6 +43,14 @@ export interface Participant {
   emergency_contact_name: string;
   emergency_contact_phone: string;
   additional_requirements?: string;
+  identify_aboriginal_tsi?: string;
+  speak_other_language?: string;
+  other_language_details?: string;
+  country_of_birth?: string;
+  cultural_identity?: string;
+  cultural_identity_details?: string;
+  receive_newsletter?: boolean;
+  receive_course_notifications?: boolean;
   created_at?: string;
 }
 
