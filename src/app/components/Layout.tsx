@@ -19,7 +19,7 @@ import {
   FolderOpen,
   Clock,
 } from "lucide-react";
-import logo from "figma:asset/c717e59cf8f32fe25477e30d5de63135f3057cc8.png";
+import logo from "../../../assets/logo.png";
 
 interface LayoutProps {
   children: ReactNode;

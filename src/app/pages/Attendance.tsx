@@ -463,7 +463,7 @@ export default function Attendance() {
                     setSelectedProgram(e.target.value);
                     // attendance state is reset inside fetchProgramParticipants
                   }}
-                  className="w-full px-4 py-4 text-lg border-2 border-gray-300 rounded-lg focus:ring-4 focus:ring-blue-500 focus:border-blue-500 outline-none font-semibold"
+                  className="w-full rounded-lg border-2 border-gray-300 bg-white px-4 py-4 text-lg font-semibold text-gray-900 scheme-light outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500 [&>option]:bg-white [&>option]:text-gray-900"
                 >
                   <option value="">Choose a program...</option>
                   {programsForSelectedDate.map((program) => (

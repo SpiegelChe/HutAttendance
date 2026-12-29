@@ -1,0 +1,10 @@
+{
+  "description": "Streamline community center operations with an intuitive staff portal that simplifies participant registration, attendance tracking, and reporting.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

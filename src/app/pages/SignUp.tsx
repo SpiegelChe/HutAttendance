@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router';
 import { UserCircle, Lock, Mail, User } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
-import logo from 'figma:asset/c717e59cf8f32fe25477e30d5de63135f3057cc8.png';
+import logo from '../../../assets/logo.png';
 
 export default function SignUp() {
   const [formData, setFormData] = useState({

@@ -47,7 +47,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import logo from "figma:asset/c717e59cf8f32fe25477e30d5de63135f3057cc8.png";
+import logo from "../../../assets/logo.png";
 
 // Defines one training card and the ordered steps shown in its walkthrough.
 interface TrainingModule {

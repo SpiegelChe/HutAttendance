@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { UserCircle, Lock, Mail, ArrowLeft, CheckCircle } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
-import logo from 'figma:asset/c717e59cf8f32fe25477e30d5de63135f3057cc8.png';
+import logo from '../../../assets/logo.png';
 
 // Login page for The Hut Community Centre participation portal.
 // On successful login, the router's LoginRoute wrapper detects isAuthenticated

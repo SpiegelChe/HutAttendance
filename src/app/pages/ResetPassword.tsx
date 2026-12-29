@@ -8,7 +8,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
-import logo from "figma:asset/c717e59cf8f32fe25477e30d5de63135f3057cc8.png";
+import logo from "../../../assets/logo.png";
 
 // Password reset page — reached when the user clicks the reset link in their email.
 // Supabase embeds an access token and type=recovery in the URL hash; the client
