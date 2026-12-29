@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { useInactivityLogout } from "../hooks/useInactivityLogout";
@@ -35,6 +35,10 @@ export function Layout({
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout, isAuthenticated } = useAuth();
+  const logoutInProgress = useRef(false);
+  const warningDialog = useRef<HTMLDialogElement>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window === "undefined"
@@ -58,9 +62,20 @@ export function Layout({
       );
   }, []);
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
+  const handleLogout = async () => {
+    if (logoutInProgress.current) return;
+    logoutInProgress.current = true;
+    setIsLoggingOut(true);
+    setLogoutError(false);
+    try {
+      await logout();
+      navigate("/login", { replace: true });
+    } catch {
+      setLogoutError(true);
+    } finally {
+      logoutInProgress.current = false;
+      setIsLoggingOut(false);
+    }
   };
 
   // Auto-logout after 10 minutes of inactivity; warns the user at 9 minutes.
@@ -68,6 +83,13 @@ export function Layout({
     handleLogout,
     isAuthenticated,
   );
+
+  useEffect(() => {
+    const dialog = warningDialog.current;
+    if (!showWarning || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [showWarning]);
 
   const handleHome = () => {
     if (user?.role === "Participant") {
@@ -241,8 +263,11 @@ export function Layout({
                 </div>
               )}
               <button
+                type="button"
                 onClick={handleLogout}
-                className="flex items-center gap-2 px-5 py-3 text-base font-semibold bg-red-600 text-white hover:bg-red-700 rounded-lg transition-colors shadow-md"
+                disabled={isLoggingOut}
+                aria-label={isLoggingOut ? "Logging out" : "Logout"}
+                className="flex items-center gap-2 px-5 py-3 text-base font-semibold bg-red-600 text-white hover:bg-red-700 rounded-lg transition-colors shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-wait"
               >
                 <LogOut size={20} />
                 <span className="hidden sm:inline">Logout</span>
@@ -251,6 +276,12 @@ export function Layout({
           </div>
         </div>
       </header>
+
+      {logoutError && !showWarning && (
+        <p role="alert" className="border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          Couldn’t log out. Please try again.
+        </p>
+      )}
 
       <div className="flex">
         {/* Left Sidebar - Only show on non-dashboard pages */}
@@ -427,48 +458,70 @@ export function Layout({
 
       {/* Inactivity warning overlay — shown 1 minute before auto-logout */}
       {showWarning && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <dialog
+          ref={warningDialog}
+          aria-labelledby="timeout-title"
+          aria-describedby="timeout-description"
+          onCancel={(event) => event.preventDefault()}
+          className="fixed inset-0 m-auto max-h-[calc(100%_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto bg-transparent p-0 backdrop:bg-black/60"
+        >
           <div className="bg-white rounded-3xl shadow-2xl p-8 md:p-12 w-full max-w-md text-center">
             <div className="flex justify-center mb-6">
               <div className="relative">
                 <Clock className="text-amber-500" size={64} />
                 {/* Pulsing ring to draw attention */}
-                <span className="absolute inset-0 rounded-full animate-ping bg-amber-400 opacity-30" />
+                <span className="absolute inset-0 rounded-full motion-safe:animate-ping bg-amber-400 opacity-30" />
               </div>
             </div>
 
-            <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-3">
+            <h2 id="timeout-title" className="text-2xl md:text-3xl font-bold text-gray-900 mb-3">
               Still there?
             </h2>
-            <p className="text-lg md:text-xl text-gray-600 mb-2">
-              You will be logged out automatically due to inactivity in:
+            <p id="timeout-description" className="text-lg md:text-xl text-gray-600 mb-2">
+              {secondsLeft > 0 ? "You will be logged out automatically due to inactivity in:" : "Your session has timed out."}
             </p>
 
             {/* Countdown number — large for senior users */}
-            <p className="text-6xl font-bold text-amber-500 my-6 tabular-nums">
-              {secondsLeft}s
-            </p>
+            {secondsLeft > 0 && (
+              <p className="text-6xl font-bold text-amber-700 my-6 tabular-nums">
+                {secondsLeft}s
+              </p>
+            )}
 
-            <p className="text-base text-gray-500 mb-8">
-              Any activity on this page will keep you logged in.
-            </p>
+            {secondsLeft > 0 && (
+              <p className="text-base text-gray-600 mb-8">
+                Choose Stay Logged In to continue your session.
+              </p>
+            )}
+            {logoutError && (
+              <p role="alert" className="my-4 text-sm text-red-800">
+                Couldn’t log out. Please try again.
+              </p>
+            )}
 
             <div className="space-y-4">
               <button
-                onClick={stayLoggedIn}
-                className="w-full py-5 text-xl font-bold text-white rounded-xl shadow-lg transition-all hover:scale-105 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700"
+                type="button"
+                onClick={() => {
+                  setLogoutError(false);
+                  stayLoggedIn();
+                }}
+                disabled={isLoggingOut || secondsLeft === 0}
+                className="w-full py-5 text-xl font-bold text-white rounded-xl shadow-lg transition-colors bg-gradient-to-r from-blue-700 to-purple-700 hover:from-blue-800 hover:to-purple-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60"
               >
                 Stay Logged In
               </button>
               <button
+                type="button"
                 onClick={handleLogout}
-                className="w-full py-4 text-lg font-semibold text-red-600 border-2 border-red-300 rounded-xl hover:bg-red-50 transition-colors"
+                disabled={isLoggingOut}
+                className="w-full py-4 text-lg font-semibold text-red-700 border-2 border-red-300 rounded-xl hover:bg-red-50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-wait"
               >
-                Log Out Now
+                {isLoggingOut ? "Logging out…" : "Log Out Now"}
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

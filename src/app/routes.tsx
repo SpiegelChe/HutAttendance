@@ -1,8 +1,8 @@
 // Central routing configuration for the application.
 // All pages are protected by default — unauthenticated users are redirected
 // to /login before they can access any other route.
-import { createBrowserRouter, Navigate, Outlet } from 'react-router';
-import { useAuth, AuthProvider } from './context/AuthContext';
+import { createBrowserRouter, Navigate } from 'react-router';
+import { useAuth } from './context/AuthContext';
 import Login from './pages/Login';
 import SignUp from './pages/SignUp';
 import ResetPassword from './pages/ResetPassword';
@@ -19,17 +19,6 @@ import Reports from './pages/Reports';
 import Training from './pages/Training';
 import Programs from './pages/Programs';
 import Debug from './pages/Debug';
-
-// Root layout that wraps everything with AuthProvider.
-// Placing AuthProvider here means every child route can call useAuth()
-// regardless of nesting depth.
-function RootLayout() {
-  return (
-    <AuthProvider>
-      <Outlet />
-    </AuthProvider>
-  );
-}
 
 // Gate component for routes that require a logged-in user.
 // Shows a spinner while the auth session is being resolved so the user
@@ -105,7 +94,6 @@ function LoginRoute() {
 
 export const router = createBrowserRouter([
   {
-    element: <RootLayout />,
     children: [
       {
         path: '/login',

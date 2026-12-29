@@ -110,25 +110,28 @@ interface AutoFitNumberProps {
   children: ReactNode
 }
 
+const REPORT_VALUE_FONT_SIZE = 36
+
 // Shrinks large report figures only when their card no longer has enough room.
 function AutoFitNumber({ children }: AutoFitNumberProps) {
   const numberRef = useRef<HTMLDivElement>(null)
+  const valueRef = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
     const element = numberRef.current
-    if (!element) return
+    const value = valueRef.current
+    if (!element || !value) return
 
     const fitNumber = () => {
-      let fontSize = 36
-      element.style.fontSize = `${fontSize}px`
+      const availableWidth = element.clientWidth
+      if (!availableWidth) return
 
-      while (
-        fontSize > 16 &&
-        (element.scrollWidth > element.clientWidth + 1 ||
-          element.scrollHeight > element.clientHeight + 1)
-      ) {
+      let fontSize = REPORT_VALUE_FONT_SIZE
+      value.style.fontSize = `${fontSize}px`
+
+      while (fontSize > 16 && value.offsetWidth > availableWidth) {
         fontSize -= 1
-        element.style.fontSize = `${fontSize}px`
+        value.style.fontSize = `${fontSize}px`
       }
     }
 
@@ -142,9 +145,11 @@ function AutoFitNumber({ children }: AutoFitNumberProps) {
   return (
     <div
       ref={numberRef}
-      className="h-11 min-w-0 overflow-hidden whitespace-nowrap font-bold leading-tight"
+      className="mt-auto flex h-11 min-w-0 shrink-0 items-end overflow-hidden whitespace-nowrap font-bold"
     >
-      {children}
+      <span ref={valueRef} className="shrink-0 leading-[1.2]" style={{ fontSize: REPORT_VALUE_FONT_SIZE }}>
+        {children}
+      </span>
     </div>
   )
 }
@@ -1323,7 +1328,9 @@ export default function Reports() {
 
             <div
               ref={exportMenuRef}
-              className={`relative inline-flex rounded-[18px] bg-gradient-to-br from-teal-500 to-teal-600 ${canReport ? "" : "opacity-60"}`}
+              className={`relative inline-flex rounded-[18px] bg-gradient-to-br from-teal-500 to-teal-600 ${
+                canReport ? "" : "opacity-60"
+              }`}
             >
               <button
                 onClick={() => setShowExportMenu(!showExportMenu)}
@@ -1370,7 +1377,11 @@ export default function Reports() {
             <div className="mb-6 border-b-2 border-gray-200 pb-4 print:mb-4 print:pb-3">
               <div className="grid grid-cols-[minmax(0,1fr)_fit-content(44%)] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_fit-content(15rem)] sm:gap-4">
                 <div className="flex min-w-0 items-start gap-2 sm:items-center sm:gap-4">
-                  <img src={logo} alt="The Hut" className="h-7 w-auto max-w-8 shrink-0 object-contain sm:h-16 sm:max-w-none" />
+                  <img
+                    src={logo}
+                    alt="The Hut"
+                    className="h-7 w-auto max-w-8 shrink-0 object-contain sm:h-16 sm:max-w-none"
+                  />
                   <div className="min-w-0 [overflow-wrap:anywhere]">
                     <h1 className="text-lg font-bold leading-tight text-gray-900 sm:text-3xl">
                       The Hut Community Centre
@@ -1423,44 +1434,48 @@ export default function Reports() {
 
             {/* Key Metrics — 6 cards */}
             <div className="mb-6 grid grid-cols-2 gap-6 md:grid-cols-3 lg:grid-cols-6 print:mb-4">
-              <div className="min-w-0 rounded-xl bg-gradient-to-br from-teal-500 to-teal-600 p-5 text-white shadow-lg print:bg-teal-600 print:shadow-none">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
-                  Unique Participants
+              {[
+                {
+                  label: "Unique Participants",
+                  value: reportData.uniqueParticipants,
+                  color: "from-teal-500 to-teal-600 print:bg-teal-600",
+                },
+                {
+                  label: "Total Attendances",
+                  value: reportData.totalAttendances,
+                  color: "from-blue-500 to-blue-600 print:bg-blue-600",
+                },
+                {
+                  label: "Total Records",
+                  value: reportData.totalRecords,
+                  color: "from-purple-500 to-purple-600 print:bg-purple-600",
+                },
+                {
+                  label: "Attendance Rate",
+                  value: `${reportData.attendanceRate.toFixed(1)}%`,
+                  color: "from-green-500 to-green-600 print:bg-green-600",
+                },
+                {
+                  label: "Identifying as ATSI",
+                  value: reportData.atsiCount,
+                  color: "from-orange-500 to-orange-600 print:bg-orange-600",
+                },
+                {
+                  label: "Identifying as CALD",
+                  value: reportData.caldCount,
+                  color: "from-pink-500 to-pink-600 print:bg-pink-600",
+                },
+              ].map(({ label, value, color }) => (
+                <div
+                  key={label}
+                  className={`flex min-w-0 flex-col gap-2 rounded-xl bg-gradient-to-br p-5 text-white shadow-lg print:shadow-none ${color}`}
+                >
+                  <div className="text-xs font-semibold uppercase tracking-wide [overflow-wrap:anywhere]">
+                    {label}
+                  </div>
+                  <AutoFitNumber>{value}</AutoFitNumber>
                 </div>
-                <AutoFitNumber>{reportData.uniqueParticipants}</AutoFitNumber>
-              </div>
-              <div className="min-w-0 rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 p-5 text-white shadow-lg print:bg-blue-600 print:shadow-none">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
-                  Total Attendances
-                </div>
-                <AutoFitNumber>{reportData.totalAttendances}</AutoFitNumber>
-              </div>
-              <div className="min-w-0 rounded-xl bg-gradient-to-br from-purple-500 to-purple-600 p-5 text-white shadow-lg print:bg-purple-600 print:shadow-none">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
-                  Total Records
-                </div>
-                <AutoFitNumber>{reportData.totalRecords}</AutoFitNumber>
-              </div>
-              <div className="min-w-0 rounded-xl bg-gradient-to-br from-green-500 to-green-600 p-5 text-white shadow-lg print:bg-green-600 print:shadow-none">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
-                  Attendance Rate
-                </div>
-                <AutoFitNumber>
-                  {reportData.attendanceRate.toFixed(1)}%
-                </AutoFitNumber>
-              </div>
-              <div className="min-w-0 rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 p-5 text-white shadow-lg print:bg-orange-600 print:shadow-none">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
-                  Identifying as ATSI
-                </div>
-                <AutoFitNumber>{reportData.atsiCount}</AutoFitNumber>
-              </div>
-              <div className="min-w-0 rounded-xl bg-gradient-to-br from-pink-500 to-pink-600 p-5 text-white shadow-lg print:bg-pink-600 print:shadow-none">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide">
-                  Identifying as CALD
-                </div>
-                <AutoFitNumber>{reportData.caldCount}</AutoFitNumber>
-              </div>
+              ))}
             </div>
 
             {/* Charts Row 1: Age & Gender */}

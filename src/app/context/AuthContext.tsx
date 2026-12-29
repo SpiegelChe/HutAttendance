@@ -5,18 +5,11 @@
 //   staff   — can mark attendance and view training only
 //   manager — staff permissions + register/enroll participants
 //   admin   — full access including search, reports, and program management
-import { createContext, useContext, useState, ReactNode, useEffect } from 'react';
-import { supabase, isSupabaseConfigured, Profile } from '../../lib/supabase';
+import { useState, type ReactNode, useEffect } from 'react';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { AuthContext } from './auth-context-store';
 
-interface AuthContextType {
-  isAuthenticated: boolean;
-  user: { name: string; role: 'staff' | 'manager' | 'admin'; id: string; email: string } | null;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  logout: () => Promise<void>;
-  loading: boolean;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export { useAuth } from './auth-context-store';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -143,7 +136,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // ProtectedRoute to redirect back to /login on the next render.
   const logout = async () => {
     if (isSupabaseConfigured) {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
     }
     setIsAuthenticated(false);
     setUser(null);
@@ -154,14 +148,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-// Convenience hook — throws if called outside an AuthProvider so misconfigured
-// components surface immediately during development.
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
 }
